@@ -5,7 +5,7 @@ import MobileNavigation from "./MobileNavigation";
 const CSS = `
 .mobile-layout {
   min-height: 100vh;
-  background: #f8fafc;
+  background: var(--bg, #f8fafc);
   padding-top: 60px; /* Space for fixed header */
   padding-bottom: 80px; /* Space for fixed bottom nav */
 }
@@ -16,12 +16,12 @@ const CSS = `
 }
 
 .mobile-card {
-  background: #fff;
+  background: var(--card, #fff);
   border-radius: 12px;
   padding: 16px;
   margin-bottom: 16px;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--border, #e2e8f0);
 }
 
 .mobile-title {
@@ -83,6 +83,12 @@ const CSS = `
   height: 40px;
   margin-bottom: 8px;
   color: #2563eb;
+}
+
+.mobile-tile-icon svg {
+  width: 40px;
+  height: 40px;
+  display: block;
 }
 
 .mobile-tile-title {

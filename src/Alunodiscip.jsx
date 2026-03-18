@@ -11,6 +11,9 @@ import {
   Bot,
 } from "lucide-react";
 import MobileLayout from "./components/MobileLayout";
+import { apiFetch } from "./lib/api";
+import { clearAuth, getStoredUser } from "./lib/auth";
+import { useMediaQuery } from "./lib/useMediaQuery";
 
 /* ===== CSS EMBUTIDO ===== */
 const CSS = ` 
@@ -169,19 +172,19 @@ const SUBJECTS = [
 
 /* ===== Rotas (alias) ===== */
 const ROUTE_MAP = {
-  biologia: "/biologia",
-  fisica: "/fisica",
-  matematica: "/matematica",
-  quimica: "/quimica",
-  literatura: "/literatura",
-  "linguas-estrangeiras": "/linguas-estrangeiras",
-  portugues: "/portugues",
-  artes: "/artes",
-  filosofia: "/filosofia",
-  sociologia: "/sociologia",
-  geografia: "/geografia",
-  historia: "/historia",
-  "ed.fisica": "/edfisica",
+  biologia: "/aluno/materias/Biologia",
+  fisica: "/aluno/materias/F%C3%ADsica",
+  matematica: "/aluno/materias/Matem%C3%A1tica",
+  quimica: "/aluno/materias/Qu%C3%ADmica",
+  literatura: "/aluno/materias/Literatura",
+  "linguas-estrangeiras": "/aluno/materias/L%C3%ADnguas%20Estrangeiras",
+  portugues: "/aluno/materias/Portugu%C3%AAs",
+  artes: "/aluno/materias/Artes",
+  filosofia: "/aluno/materias/Filosofia",
+  sociologia: "/aluno/materias/Sociologia",
+  geografia: "/aluno/materias/Geografia",
+  historia: "/aluno/materias/Hist%C3%B3ria",
+  "ed.fisica": "/aluno/materias/Educa%C3%A7%C3%A3o%20F%C3%ADsica",
 };
 
 /* ===== Ícones SVG dos tiles ===== */
@@ -201,13 +204,9 @@ export default function AlunoDisciplinas() {
   const [q, setQ] = useState("");
   const inputRef = useRef(null);
   const navigate = useNavigate();
+  const isMobile = useMediaQuery("(max-width: 768px)");
 
-  let user;
-  try {
-    user = JSON.parse(localStorage.getItem("user")) || null;
-  } catch {
-    user = null;
-  }
+  const user = getStoredUser();
 
   useEffect(() => {
     const onKey = (e) => {
@@ -230,7 +229,7 @@ export default function AlunoDisciplinas() {
   }, [q]);
 
   function handleLogout() {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   }
 
@@ -238,13 +237,12 @@ export default function AlunoDisciplinas() {
 
   useEffect(() => {
     // buscar atividades do aluno logado se existir id
-    if (user?.id) {
-      fetch(`http://localhost:3000/api/activities/by-student/${user.id}`)
-        .then(r=>r.json())
-        .then(setAtividades)
-        .catch(() => setAtividades([]));
-    }
-  }, [user?.id]);
+    const id = user?.userId ?? user?.id;
+    if (!id) return;
+    apiFetch(`/api/activities/by-student/${id}`)
+      .then(setAtividades)
+      .catch(() => setAtividades([]));
+  }, [user?.userId, user?.id]);
 
   // Mobile content
   const mobileContent = (
@@ -257,20 +255,6 @@ export default function AlunoDisciplinas() {
           Uma plataforma educacional inclusiva e intuitiva, feita para simplificar a experiência de alunos, professores e gestores.
         </p>
       </div>
-
-      {atividades.length > 0 && (
-        <div className="mobile-card" style={{ background: "linear-gradient(90deg,#22d3ee,#60a5fa)", color: "#fff" }}>
-          <h3 style={{ margin: "0 0 12px 0", fontSize: "18px", fontWeight: "600" }}>Suas atividades</h3>
-          <div className="mobile-list">
-            {atividades.slice(0,3).map(a => (
-              <div key={a.id} style={{ background:"#ffffff22", borderRadius:8, padding:12, marginBottom:8 }}>
-                <div style={{ fontWeight: "600", marginBottom: 4 }}>{a.titulo}</div>
-                <div style={{ fontSize:12, opacity: 0.9 }}>Disciplina: {a.disciplina} • Status: {a.status}</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
 
       <div className="mobile-section">
         <h3 className="mobile-section-title">Disciplinas</h3>
@@ -368,7 +352,8 @@ export default function AlunoDisciplinas() {
       <style>{CSS}</style>
       
       {/* Desktop Layout */}
-      <div className="dashboard" style={{ display: window.innerWidth > 768 ? 'flex' : 'none' }}>
+      {!isMobile && (
+      <div className="dashboard">
         <aside className="sidebar">
           <div>
             <h1 className="logo">Escola+</h1>
@@ -412,19 +397,6 @@ export default function AlunoDisciplinas() {
             </section>
 
             <h3 className="section-title">Disciplinas</h3>
-            {atividades.length > 0 && (
-              <section className="hero" style={{ marginTop:16, background:"linear-gradient(90deg,#22d3ee,#60a5fa)" }}>
-                <h3>Suas atividades</h3>
-                <div style={{ display:"grid", gap:8 }}>
-                  {atividades.slice(0,3).map(a => (
-                    <div key={a.id} style={{ background:"#ffffff22", borderRadius:10, padding:10 }}>
-                      <strong>{a.titulo}</strong>
-                      <div style={{ fontSize:12 }}>Disciplina: {a.disciplina} • Status: {a.status}</div>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
             <div className="tiles-grid">
               {filteredSubjects.map((s) => {
                 const href = ROUTE_MAP[s.id];
@@ -453,9 +425,11 @@ export default function AlunoDisciplinas() {
           </div>
         </main>
       </div>
+      )}
 
       {/* Mobile Layout */}
-      <div style={{ display: window.innerWidth <= 768 ? 'block' : 'none' }}>
+      {isMobile && (
+      <div>
         <MobileLayout 
           user={user}
           title="Dashboard"
@@ -465,6 +439,7 @@ export default function AlunoDisciplinas() {
           {mobileContent}
         </MobileLayout>
       </div>
+      )}
     </>
   );
 }

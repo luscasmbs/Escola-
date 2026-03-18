@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
 import { 
   ArrowLeft, 
   Clock, 
@@ -63,48 +65,36 @@ export default function ActivityPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u) {
-        navigate("/login");
-        return;
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
-    if (user?.id && id) {
-      // Buscar atividade específica
-      fetch(`http://localhost:3000/api/activities/by-student/${user.id}`)
-        .then(r => r.json())
-        .then(atividades => {
-          const atividadeEncontrada = atividades.find(a => a.id == id);
-          if (atividadeEncontrada) {
-            setAtividade(atividadeEncontrada);
-            // Inicializar respostas se já existirem
-            if (atividadeEncontrada.respostas) {
-              try {
-                const respostasExistentes = JSON.parse(atividadeEncontrada.respostas);
-                const respostasObj = {};
-                respostasExistentes.forEach(r => {
-                  respostasObj[r.questaoId] = r.resposta;
-                });
-                setRespostas(respostasObj);
-              } catch (e) {
-                console.error("Erro ao parsear respostas:", e);
-              }
-            }
+    if (!id) return;
+    apiFetch(`/api/activities/${id}`)
+      .then((a) => {
+        setAtividade(a);
+        if (a?.respostas) {
+          try {
+            const respostasExistentes = JSON.parse(a.respostas);
+            const respostasObj = {};
+            (respostasExistentes || []).forEach((r) => {
+              if (r.questaoId == null) return;
+              if (typeof r.respostaIndex === "number") respostasObj[r.questaoId] = r.respostaIndex;
+              else respostasObj[r.questaoId] = r.resposta ?? r.respostaTexto ?? "";
+            });
+            setRespostas(respostasObj);
+          } catch (e) {
+            console.error("Erro ao parsear respostas:", e);
           }
-        })
-        .catch(() => {
-          alert("Erro ao carregar atividade");
-          navigate("/aluno/atividades");
-        })
-        .finally(() => setLoading(false));
-    }
+        }
+      })
+      .catch(() => {
+        alert("Erro ao carregar atividade");
+        navigate("/aluno/atividades");
+      })
+      .finally(() => setLoading(false));
   }, [user, id, navigate]);
 
   function handleRespostaChange(questaoId, resposta) {
@@ -123,23 +113,20 @@ export default function ActivityPage() {
     }
 
     const questoes = JSON.parse(atividade.questoes || '[]');
-    const respostasArray = questoes.map(q => ({
-      questaoId: q.id,
-      resposta: respostas[q.id] || '',
-      correta: false // Será determinado pelo professor
-    }));
+    const respostasArray = questoes.map(q => {
+      if (atividade.tipo === "multipla") {
+        const idx = typeof respostas[q.id] === "number" ? respostas[q.id] : null;
+        return { questaoId: q.id, respostaIndex: idx };
+      }
+      return { questaoId: q.id, respostaTexto: String(respostas[q.id] || "") };
+    });
 
     setSubmitting(true);
     
-    fetch(`http://localhost:3000/api/activities/${atividade.id}/entregar`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        alunoId: user.id,
-        respostas: respostasArray
-      })
+    apiFetch(`/api/activities/${atividade.id}/submit`, {
+      method: "POST",
+      body: JSON.stringify({ respostas: respostasArray })
     })
-    .then(r => r.json())
     .then(() => {
       alert('Atividade entregue com sucesso!');
       navigate("/aluno/atividades");
@@ -225,6 +212,7 @@ export default function ActivityPage() {
   const questoes = JSON.parse(atividade.questoes || '[]');
   const tempoRestante = formatTimeRemaining(atividade.dataEntrega);
   const prazoExpirado = tempoRestante === "Prazo expirado";
+  const podeEditar = !prazoExpirado && (atividade.status === "pendente" || atividade.status === "entregue");
 
   return (
     <div className="activity-page">
@@ -311,14 +299,14 @@ export default function ActivityPage() {
                       {questao.alternativas.map((alternativa, altIndex) => (
                         <label 
                           key={altIndex}
-                          className={`alternative ${respostas[questao.id] === alternativa ? 'selected' : ''}`}
+                          className={`alternative ${respostas[questao.id] === altIndex ? 'selected' : ''}`}
                         >
                           <input
                             type="radio"
                             name={`questao_${questao.id}`}
-                            value={alternativa}
-                            checked={respostas[questao.id] === alternativa}
-                            onChange={(e) => handleRespostaChange(questao.id, e.target.value)}
+                            value={altIndex}
+                            checked={respostas[questao.id] === altIndex}
+                            onChange={() => handleRespostaChange(questao.id, altIndex)}
                           />
                           <span>{String.fromCharCode(65 + altIndex)}) {alternativa}</span>
                         </label>
@@ -347,7 +335,7 @@ export default function ActivityPage() {
                 <button 
                   className="btn btn-primary"
                   onClick={handleSubmit}
-                  disabled={submitting || prazoExpirado || atividade.status !== 'pendente'}
+                  disabled={submitting || !podeEditar || atividade.tipo === "aviso" || atividade.status === "avaliado"}
                 >
                   {submitting ? (
                     <>
@@ -357,7 +345,7 @@ export default function ActivityPage() {
                   ) : (
                     <>
                       <Send size={16} />
-                      {atividade.status === 'pendente' ? 'Entregar' : 'Visualizar'}
+                      {atividade.status === "entregue" ? "Atualizar entrega" : "Entregar"}
                     </>
                   )}
                 </button>

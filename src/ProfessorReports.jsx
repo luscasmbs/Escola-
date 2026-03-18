@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { clearAuth, getStoredUser } from "./lib/auth";
 import {
   Search,
   Home,
@@ -74,23 +76,18 @@ export default function ProfessorReports() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u || (u.role !== "professor" && u.role !== "admin")) {
-        navigate("/login");
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u || (u.role !== "professor" && u.role !== "admin")) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
-    if (user?.id) {
+    const id = user?.userId ?? user?.id;
+    if (id) {
       // Carregar relatórios e atividades
       Promise.all([
-        fetch(`http://localhost:3000/api/reports/turma/1`).then(r => r.json()),
-        fetch(`http://localhost:3000/api/activities/by-professor/${user.id}`).then(r => r.json())
+        apiFetch(`/api/reports/turma/1`),
+        apiFetch(`/api/activities/by-professor/${id}`)
       ])
       .then(([relatoriosData, atividadesData]) => {
         setRelatorios(relatoriosData);
@@ -117,7 +114,7 @@ export default function ProfessorReports() {
   }, [user]);
 
   function handleLogout() {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   }
 

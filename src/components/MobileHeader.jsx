@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { Menu, X, Search, LogOut, User } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { clearAuth } from "../lib/auth";
+import { Menu, X, Search, LogOut, User, Settings } from "lucide-react";
+import { roleHomePath, roleSettingsPath } from "../lib/nav";
 
 const CSS = `
 .mobile-header {
@@ -205,7 +207,7 @@ export default function MobileHeader({ user, onSearch }) {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   };
 
@@ -226,7 +228,7 @@ export default function MobileHeader({ user, onSearch }) {
           <button className="mobile-menu-btn">
             <Menu size={20} />
           </button>
-          <a href="/Alunodiscip" className="mobile-logo">Escola+</a>
+          <Link to={roleHomePath(user?.role)} className="mobile-logo">Escola+</Link>
         </div>
         
         <div className="mobile-header-right">
@@ -254,6 +256,10 @@ export default function MobileHeader({ user, onSearch }) {
                 <div className="mobile-dropdown-item">
                   <span>{user?.role || "aluno"}</span>
                 </div>
+                <Link className="mobile-dropdown-item" to={roleSettingsPath(user?.role)} onClick={() => setShowDropdown(false)}>
+                  <Settings size={16} />
+                  <span>Configurações</span>
+                </Link>
                 <div 
                   className="mobile-dropdown-item logout"
                   onClick={handleLogout}

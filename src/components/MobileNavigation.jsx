@@ -1,16 +1,6 @@
 import React from "react";
 import { Link, useLocation } from "react-router-dom";
-import {
-  Home,
-  ClipboardList,
-  BookOpenText,
-  BarChart3,
-  CreditCard,
-  Bot,
-  UserPlus,
-  Users,
-  Settings
-} from "lucide-react";
+import { getNavItems } from "../lib/nav";
 
 const CSS = `
 .mobile-nav {
@@ -98,44 +88,13 @@ export default function MobileNavigation({ user }) {
     return location.pathname === path;
   };
 
-  const isGestor = user?.role === 'gestor' || user?.role === 'admin';
-  const isProfessor = user?.role === 'professor';
-
-  // Navigation items based on user role
-  const getNavItems = () => {
-    if (isGestor) {
-      return [
-        { path: "/desempenho", icon: Home, label: "Dashboard" },
-        { path: "/gestor/cadastro-alunos", icon: UserPlus, label: "Alunos" },
-        { path: "/gestor/turmas", icon: Users, label: "Turmas" },
-        { path: "/gestor/configuracoes", icon: Settings, label: "Config" }
-      ];
-    }
-    
-    if (isProfessor) {
-      return [
-        { path: "/prof/dashboard", icon: Home, label: "Dashboard" },
-        { path: "/prof/atividades", icon: ClipboardList, label: "Atividades" },
-        { path: "/prof/conteudos", icon: BookOpenText, label: "Conteúdos" },
-        { path: "/prof/relatorios", icon: BarChart3, label: "Relatórios" }
-      ];
-    }
-    
-    // Default student navigation
-    return [
-      { path: "/Alunodiscip", icon: Home, label: "Início" },
-      { path: "/aluno/atividades", icon: ClipboardList, label: "Atividades" },
-      { path: "/aluno/biblioteca", icon: BookOpenText, label: "Biblioteca" },
-      { path: "/desempenho", icon: BarChart3, label: "Desempenho" },
-      { path: "/cartoes", icon: CreditCard, label: "Cartões" }
-    ];
-  };
+  const items = getNavItems(user?.role);
 
   return (
     <>
       <style>{CSS}</style>
       <nav className="mobile-nav">
-        {getNavItems().map(({ path, icon: Icon, label }) => (
+        {items.map(({ path, icon: Icon, label }) => (
           <Link
             key={path}
             to={path}

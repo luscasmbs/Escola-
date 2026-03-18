@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { clearAuth, getStoredUser } from "./lib/auth";
 import {
   Search,
   Home,
@@ -69,32 +71,28 @@ export default function ProfessorActivities() {
   const [user, setUser] = useState(null);
   const [atividades, setAtividades] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [submissionsFor, setSubmissionsFor] = useState(null);
+  const [submissions, setSubmissions] = useState([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [submissionsError, setSubmissionsError] = useState("");
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u || (u.role !== "professor" && u.role !== "admin")) {
-        navigate("/login");
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u || (u.role !== "professor" && u.role !== "admin")) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
-    if (user?.id) {
-      // Buscar atividades criadas pelo professor
-      fetch(`http://localhost:3000/api/activities/by-professor/${user.id}`)
-        .then(r => r.json())
-        .then(setAtividades)
-        .catch(() => setAtividades([]))
-        .finally(() => setLoading(false));
-    }
+    const id = user?.userId ?? user?.id;
+    if (!id) return;
+    apiFetch(`/api/activities/by-professor/${id}`)
+      .then(setAtividades)
+      .catch(() => setAtividades([]))
+      .finally(() => setLoading(false));
   }, [user]);
 
   function handleLogout() {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   }
 
@@ -105,6 +103,28 @@ export default function ProfessorActivities() {
       case 'avaliado': return <AlertCircle size={16} className="status-avaliado" />;
       default: return <Clock size={16} />;
     }
+  }
+
+  async function openSubmissions(atividade) {
+    setSubmissionsFor(atividade);
+    setSubmissions([]);
+    setSubmissionsError("");
+    setSubmissionsLoading(true);
+    try {
+      const data = await apiFetch(`/api/activities/${atividade.id}/submissions`);
+      setSubmissions(Array.isArray(data) ? data : []);
+    } catch (e) {
+      setSubmissionsError(e?.message || "Erro ao carregar entregas");
+    } finally {
+      setSubmissionsLoading(false);
+    }
+  }
+
+  function closeSubmissions() {
+    setSubmissionsFor(null);
+    setSubmissions([]);
+    setSubmissionsError("");
+    setSubmissionsLoading(false);
   }
 
   if (loading) {
@@ -192,11 +212,8 @@ export default function ProfessorActivities() {
                       <div className="activity-discipline">{a.disciplina}</div>
                     </div>
                     <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      {getStatusIcon(a.status)}
-                      <span style={{ fontSize: 12, fontWeight: 600 }}>
-                        {a.status === 'pendente' ? 'Pendente' : 
-                         a.status === 'entregue' ? 'Entregue' : 'Avaliado'}
-                      </span>
+                      {getStatusIcon("pendente")}
+                      <span style={{ fontSize: 12, fontWeight: 600 }}>Criada</span>
                     </div>
                   </div>
                   {a.descricao && <div className="activity-desc">{a.descricao}</div>}
@@ -205,13 +222,14 @@ export default function ProfessorActivities() {
                     {a.pontos != null && <span>Pontos: {a.pontos}</span>}
                     {a.dataEntrega && <span>Entrega: {new Date(a.dataEntrega).toLocaleString()}</span>}
                     <span>Criada em: {new Date(a.created_at).toLocaleDateString()}</span>
+                    {typeof a.total_alunos === "number" && typeof a.entregues === "number" && (
+                      <span>Entregas: {a.entregues}/{a.total_alunos}</span>
+                    )}
                   </div>
                   <div style={{ marginTop: 12, display: "flex", gap: 8 }}>
-                    <button className="btn-secondary">
-                      Ver Detalhes
-                    </button>
-                    <button className="btn-secondary">
-                      Editar
+                    <Link className="btn-secondary" to={`/prof/atividades/${a.id}/editar`}>Editar</Link>
+                    <button className="btn-secondary" onClick={() => openSubmissions(a)}>
+                      Ver entregas
                     </button>
                     <button className="btn-secondary" style={{ color: "#ef4444", borderColor: "#ef4444" }}>
                       Excluir
@@ -222,6 +240,98 @@ export default function ProfessorActivities() {
             </div>
           )}
         </div>
+
+        {submissionsFor && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            onClick={closeSubmissions}
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15,23,42,.55)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+              zIndex: 50,
+            }}
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                width: "min(920px, 100%)",
+                background: "#fff",
+                borderRadius: 16,
+                border: "1px solid var(--border)",
+                boxShadow: "0 20px 60px rgba(15,23,42,.25)",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderBottom: "1px solid var(--border)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 800 }}>Entregas</div>
+                  <div style={{ color: "var(--muted)", fontSize: 13 }}>
+                    {submissionsFor.titulo} • {submissionsFor.disciplina}
+                  </div>
+                </div>
+                <button className="btn-secondary" onClick={closeSubmissions}>Fechar</button>
+              </div>
+
+              <div style={{ padding: 16 }}>
+                {submissionsLoading && <div>Carregando entregas...</div>}
+                {!submissionsLoading && submissionsError && (
+                  <div style={{ color: "#b91c1c", fontWeight: 600 }}>{submissionsError}</div>
+                )}
+
+                {!submissionsLoading && !submissionsError && submissions.length === 0 && (
+                  <div style={{ color: "var(--muted)" }}>Nenhuma entrega encontrada para esta atividade.</div>
+                )}
+
+                {!submissionsLoading && !submissionsError && submissions.length > 0 && (
+                  <div style={{ overflowX: "auto" }}>
+                    <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+                      <thead>
+                        <tr>
+                          <th style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>Aluno</th>
+                          <th style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>Status</th>
+                          <th style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>Entregue em</th>
+                          <th style={{ textAlign: "left", padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>Nota</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {submissions.map((s) => (
+                          <tr key={s.alunoId}>
+                            <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
+                              <div style={{ fontWeight: 700 }}>{s.alunoNome || `Aluno ${s.alunoId}`}</div>
+                              {s.alunoEmail && <div style={{ color: "var(--muted)", fontSize: 12 }}>{s.alunoEmail}</div>}
+                            </td>
+                            <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>{s.status}</td>
+                            <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
+                              {s.entregueEm ? new Date(s.entregueEm).toLocaleString() : "-"}
+                            </td>
+                            <td style={{ padding: "10px 8px", borderBottom: "1px solid var(--border)" }}>
+                              {s.nota ?? "-"}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

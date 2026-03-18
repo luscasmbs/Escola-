@@ -13,6 +13,8 @@ import {
   Settings,
 } from "lucide-react";
 import MobileLayout from "./components/MobileLayout";
+import { apiFetch } from "./lib/api";
+import { clearAuth, getStoredUser } from "./lib/auth";
 
 const CSS = ` 
 :root{ --bg:#f8fafc; --text:#0f172a; --muted:#64748b; --card:#fff; --border:#e2e8f0; --primary:#2563eb; }
@@ -190,6 +192,7 @@ export default function ProfessorDashboard(){
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [turmas, setTurmas] = useState([]);
+  const [turmasError, setTurmasError] = useState("");
   const [capDisc, setCapDisc] = useState("");
   const [capTitulo, setCapTitulo] = useState("");
   const [capConteudo, setCapConteudo] = useState("");
@@ -205,29 +208,19 @@ export default function ProfessorDashboard(){
   const [relatorioTurma, setRelatorioTurma] = useState(null);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u || (u.role !== "professor" && u.role !== "admin")) {
-        navigate("/login");
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u || (u.role !== "professor" && u.role !== "admin")) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
-    // carregar turmas do professor pelo backend (via user.id)
-    if (!user?.id) return;
-    fetch(`http://localhost:3000/api/reports/turma/1`)
-      .then(r => r.json())
-      .then(() => {
-        // mock: listar turmas acessíveis lendo do BD seria outra rota; simplificamos selecionando todas
-        setTurmas([
-          { id: 1, nome: "1A" },
-          { id: 2, nome: "1B" },
-          { id: 3, nome: "2A" },
-        ]);
+    if (!user) return;
+    apiFetch("/api/classes/me")
+      .then((d) => setTurmas(d.turmas || []))
+      .then(() => setTurmasError(""))
+      .catch((e) => {
+        setTurmas([]);
+        setTurmasError(e?.message || "Erro ao carregar turmas");
       });
   }, [user]);
 
@@ -259,7 +252,7 @@ export default function ProfessorDashboard(){
 
   function criarAtividade(e){
     e.preventDefault();
-    if (!user?.id) return;
+    if (!user?.userId) return;
     
     // Usar a disciplina do professor ou a selecionada
     const disciplinaFinal = user.disciplina || disciplina;
@@ -271,11 +264,9 @@ export default function ProfessorDashboard(){
       return;
     }
     
-    fetch("http://localhost:3000/api/activities",{
+    apiFetch("/api/activities",{
       method:"POST",
-      headers:{"Content-Type":"application/json"},
       body: JSON.stringify({
-        professorId: user.id,
         titulo: titulo.trim(),
         descricao: descricao.trim() || null,
         disciplina: disciplinaFinal,
@@ -286,7 +277,6 @@ export default function ProfessorDashboard(){
         questoes: questoes
       })
     })
-    .then(r=>r.json())
     .then(data => {
       if (data?.id) {
         setTitulo(""); setDescricao(""); setDisciplina(""); setPontos(""); setDataEntrega(""); 
@@ -300,33 +290,27 @@ export default function ProfessorDashboard(){
   function criarCapitulo(e){
     e.preventDefault();
     if (!capDisc || !capTitulo.trim()) return;
-    fetch("http://localhost:3000/api/chapters",{
+    apiFetch("/api/chapters",{
       method:"POST",
-      headers:{"Content-Type":"application/json"},
       body: JSON.stringify({ disciplina: capDisc, titulo: capTitulo.trim(), conteudo: capConteudo || null })
     })
-    .then(r=>r.json())
     .then(() => { setCapDisc(""); setCapTitulo(""); setCapConteudo(""); });
   }
 
   function listarAtividadesAluno(){
     // demonstração: pega atividades do primeiro aluno da turma 1A (id 1)
-    fetch("http://localhost:3000/api/activities/by-student/1")
-      .then(r=>r.json())
-      .then(setAtividades);
+    apiFetch("/api/activities/by-student/1").then(setAtividades).catch(() => setAtividades([]));
   }
 
   function carregarRelatorio(){
     // demonstração: relatório da turma 1A (id 1)
-    fetch("http://localhost:3000/api/reports/turma/1")
-      .then(r=>r.json())
-      .then(setRelatorioTurma);
+    apiFetch("/api/reports/turma/1").then(setRelatorioTurma).catch(() => setRelatorioTurma(null));
   }
 
   useEffect(() => { listarAtividadesAluno(); carregarRelatorio(); }, [user]);
 
   function handleLogout() {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   }
 
@@ -370,7 +354,7 @@ export default function ProfessorDashboard(){
         <div className="content">
           <section className="hero">
             <h2>Painel do Professor</h2>
-            <p>Crie e envie atividades, gerencie capítulos e acompanhe o desempenho dos alunos.</p>
+            <p>Crie e envie atividades, acompanhe turmas e visualize relatórios.</p>
           </section>
 
           <div className="tiles-grid">
@@ -426,48 +410,6 @@ export default function ProfessorDashboard(){
                 Criar Atividade
               </Link>
             </div>
-          </section>
-
-          <section className="form-section">
-            <h2 className="section-title">Criar Capítulo</h2>
-            <form onSubmit={criarCapitulo}>
-              <div className="form-grid">
-                <div className="form-group">
-                  <label className="form-label">Disciplina</label>
-                  <input 
-                    className="form-input" 
-                    value={capDisc} 
-                    onChange={(e)=>setCapDisc(e.target.value)} 
-                    required 
-                    placeholder="Ex: Português"
-                  />
-                </div>
-                <div className="form-group">
-                  <label className="form-label">Título</label>
-                  <input 
-                    className="form-input" 
-                    value={capTitulo} 
-                    onChange={(e)=>setCapTitulo(e.target.value)} 
-                    required 
-                    placeholder="Título do capítulo"
-                  />
-                </div>
-              </div>
-              <div className="form-group">
-                <label className="form-label">Conteúdo</label>
-                <textarea 
-                  className="form-textarea" 
-                  value={capConteudo} 
-                  onChange={(e)=>setCapConteudo(e.target.value)} 
-                  rows={4}
-                  placeholder="Conteúdo do capítulo..."
-                />
-              </div>
-              <div style={{ display:"flex", justifyContent:"flex-end", gap:10, marginTop:16 }}>
-                <button type="submit" className="btn-primary">Salvar Capítulo</button>
-                <button type="button" onClick={()=>{setCapDisc(""); setCapTitulo(""); setCapConteudo("");}} className="btn-secondary">Limpar</button>
-              </div>
-            </form>
           </section>
 
           <section className="form-section">

@@ -1,14 +1,9 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
+import DesktopLayout from "./components/DesktopLayout";
 import {
-  Search,
-  Home,
-  ClipboardList,
-  BookOpenText,
-  BarChart3,
-  CreditCard,
-  Bot,
-  FileText,
   Edit,
   Trash2,
 } from "lucide-react";
@@ -75,21 +70,14 @@ export default function ProfessorEditContent() {
   const [disciplina, setDisciplina] = useState("");
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u || (u.role !== "professor" && u.role !== "admin")) {
-        navigate("/login");
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u || (u.role !== "professor" && u.role !== "admin")) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
     if (disciplina) {
-      fetch(`http://localhost:3000/api/chapters/${disciplina}`)
-        .then(r => r.json())
+      apiFetch(`/api/chapters/${encodeURIComponent(disciplina)}`)
         .then(setCapitulos)
         .catch(() => setCapitulos([]));
     }
@@ -103,78 +91,31 @@ export default function ProfessorEditContent() {
     e.preventDefault();
     if (!editingChapter) return;
     
-    fetch(`http://localhost:3000/api/chapters/${editingChapter.id}`, {
+    apiFetch(`/api/chapters/${editingChapter.id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(editingChapter)
     })
-    .then(r => r.json())
     .then(() => {
       setEditingChapter(null);
       if (disciplina) {
-        fetch(`http://localhost:3000/api/chapters/${disciplina}`)
-          .then(r => r.json())
-          .then(setCapitulos);
+        apiFetch(`/api/chapters/${encodeURIComponent(disciplina)}`).then(setCapitulos).catch(() => {});
       }
     });
   }
 
   function excluirCapitulo(id) {
     if (!window.confirm("Excluir este capítulo?")) return;
-    fetch(`http://localhost:3000/api/chapters/${id}`, { method: "DELETE" })
+    apiFetch(`/api/chapters/${id}`, { method: "DELETE" })
       .then(() => {
         if (disciplina) {
-          fetch(`http://localhost:3000/api/chapters/${disciplina}`)
-            .then(r => r.json())
-            .then(setCapitulos);
+          apiFetch(`/api/chapters/${encodeURIComponent(disciplina)}`).then(setCapitulos).catch(() => {});
         }
       });
   }
 
-  function handleLogout() {
-    localStorage.removeItem("user");
-    navigate("/login");
-  }
-
   return (
-    <div className="dashboard">
+    <DesktopLayout user={user} role="professor" searchPlaceholder="Pesquisar capítulos…">
       <style>{CSS}</style>
-
-      <aside className="sidebar">
-        <div>
-          <h1 className="logo">Escola+</h1>
-          <nav className="nav">
-            <Link to="/prof/dashboard"><Home size={18}/> Início</Link>
-            <Link to="/prof/edit-content"><FileText size={18}/> Conteúdos</Link>
-            <Link to="/aluno/atividades"><ClipboardList size={18}/> Atividades</Link>
-            <Link to="/aluno/biblioteca"><BookOpenText size={18}/> Biblioteca</Link>
-            <Link to="/desempenho"><BarChart3 size={18}/> Relatórios</Link>
-            <Link to="/cartoes"><CreditCard size={18}/> Cartões</Link>
-            <Link to="/aluno/ia"><Bot size={18}/> Agente IA</Link>
-          </nav>
-        </div>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <div className="search-wrap">
-            <Search className="search-icon" size={18}/>
-            <input
-              className="search"
-              placeholder="Pesquisar capítulos…"
-            />
-            <span className="kbd">/</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <span style={{ marginRight: 12, fontWeight: 600 }}>
-              {user?.nome ? `Olá, ${user.nome}` : "Olá, Professor"}
-            </span>
-            <button className="logout-btn" onClick={handleLogout}>Sair</button>
-          </div>
-        </header>
-
-        <div className="content">
           <section className="hero">
             <h2>Editar Conteúdos</h2>
             <p>Gerencie capítulos e atividades das suas disciplinas.</p>
@@ -260,8 +201,6 @@ export default function ProfessorEditContent() {
               </form>
             </section>
           )}
-        </div>
-      </main>
-    </div>
+    </DesktopLayout>
   );
 }

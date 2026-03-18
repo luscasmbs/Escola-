@@ -1,14 +1,14 @@
-// src/DesempenhoPage.jsx
 import React, { useMemo, useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
 import {
   PieChart, Pie, Cell, Legend,
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer
 } from "recharts";
-import {
-  Home, ClipboardList, BookOpenText, BarChart3, CreditCard, Bot,
-  CheckCircle, Clock, AlertCircle, FileText, UserPlus, Users
-} from "lucide-react";
+import { CheckCircle, Clock, AlertCircle } from "lucide-react";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
+import DesktopLayout from "./components/DesktopLayout";
+import MobileLayout from "./components/MobileLayout";
+import { useMediaQuery } from "./lib/useMediaQuery";
 
 /* ====== CORES ====== */
 const COLORS = {
@@ -27,44 +27,10 @@ const COLORS = {
   ed_fisica: "#ce9a2a",
 };
 
-/* ====== DADOS ====== */
-const MATERIAS = [
-  { key: "portugues", label: "Língua Portuguesa", short: "Port",  value: 10, nota: 7.2 },
-  { key: "matematica",label: "Matemática",         short: "Mat",   value: 11, nota: 7.6 },
-  { key: "biologia",  label: "Biologia",           short: "Bio",   value: 9,  nota: 8.1 },
-  { key: "fisica",    label: "Física",             short: "Fís",   value: 8,  nota: 7.0 },
-  { key: "quimica",   label: "Química",            short: "Quím",  value: 8,  nota: 6.8 },
-  { key: "literatura",label: "Literatura",         short: "Lit",   value: 7,  nota: 7.7 },
-  { key: "linguas",   label: "Línguas Estrangeiras",short:"Ling",  value: 7,  nota: 7.3 },
-  { key: "artes",     label: "Artes",              short: "Art",   value: 6,  nota: 8.5 },
-  { key: "filosofia", label: "Filosofia",          short: "Filo",  value: 5,  nota: 7.1 },
-  { key: "sociologia",label: "Sociologia",         short: "Soc",   value: 5,  nota: 7.4 },
-  { key: "geografia", label: "Geografia",          short: "Geo",   value: 8,  nota: 6.3 },
-  { key: "historia",  label: "História",           short: "Hist",  value: 7,  nota: 5.9 },
-  { key: "ed_fisica", label: "Ed. Física",         short: "EdF",   value: 9,  nota: 8.9 },
-];
-
-const pizzaData  = MATERIAS.map(m => ({ name: m.label, value: m.value, key: m.key }));
-const barrasData = MATERIAS.map(m => ({ materia: m.short, nota: m.nota, key: m.key }));
-
-const MEDIA_GERAL = MATERIAS.reduce((acc, m) => acc + m.nota, 0) / MATERIAS.length;
-const MAIOR = MATERIAS.reduce((a, b) => (a.nota >= b.nota ? a : b));
-const MENOR = MATERIAS.reduce((a, b) => (a.nota <= b.nota ? a : b));
-const STATUS_META = { texto: MEDIA_GERAL >= 7 ? "Acima da Meta" : "Abaixo da Meta", cor: MEDIA_GERAL >= 7 ? "#16a34a" : "#dc2626" };
-const PROGRESSO = 60;
-
 /* ====== CSS ====== */
 const CSS = `
 :root{ --bg:#f8fafc; --text:#0f172a; --muted:#64748b; --card:#fff; --border:#e2e8f0; }
 *{box-sizing:border-box} body{margin:0}
-.dashboard{min-height:100vh;display:flex;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto}
-.sidebar{width:256px;display:flex;flex-direction:column;justify-content:flex-start;background:#fff;border-right:1px solid var(--border);padding:16px;position:sticky;top:0;height:100vh}
-.logo{font-weight:700;font-size:18px;margin:8px 0 16px}
-.nav{display:flex;flex-direction:column;gap:6px}
-.nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;color:#334155;text-decoration:none}
-.nav a:hover{background:#f1f5f9}
-.main{flex:1;display:flex;flex-direction:column;min-height:100vh}
-.content{padding:24px}
 .caixa{background:#fff;border:1px solid #e2e8f0;border-radius:14px;padding:16px;box-shadow:0 4px 12px rgba(15,23,42,.05)}
 .titulo{font-size:32px;font-weight:900;letter-spacing:.4px;margin:4px 0 16px}
 .grid{display:grid;grid-template-columns:1fr;gap:16px}
@@ -80,80 +46,21 @@ const CSS = `
 .legenda{color:#64748b;font-size:14px}
 `;
 
-function NavItem({ href, icon: Icon, label }) {
-  return (
-    <a href={href} style={{ textDecoration: "none" }}>
-      <span style={{
-        display: "flex", alignItems: "center", gap: 10,
-        padding: "10px 12px", borderRadius: 12, color: "#334155"
-      }}>
-        <Icon size={18} aria-hidden="true" />
-        <span>{label}</span>
-      </span>
-    </a>
-  );
-}
-
-function Sidebar({ user }) {
-  const navigate = useNavigate();
-  
-  function handleLogout() {
-    localStorage.removeItem("user");
-    navigate("/login");
-  }
-
-  const isGestor = user?.role === 'gestor' || user?.role === 'admin';
-
-  return (
-    <aside className="sidebar">
-      <div>
-        <h1 className="logo">Escola+</h1>
-        <nav className="nav">
-          {isGestor ? (
-            <>
-              <Link to="/desempenho"><Home size={18}/> Dashboard</Link>
-              <Link to="/gestor/cadastro-alunos"><UserPlus size={18}/> Cadastrar Alunos</Link>
-              <Link to="/gestor/turmas"><Users size={18}/> Gerenciar Turmas</Link>
-            </>
-          ) : (
-            <>
-              <Link to="/Alunodiscip"><Home size={18}/> Início</Link>
-              <Link to="/aluno/atividades"><ClipboardList size={18}/> Atividades</Link>
-              <Link to="/aluno/biblioteca"><BookOpenText size={18}/> Biblioteca</Link>
-              <Link to="/desempenho"><BarChart3 size={18}/> Desempenho</Link>
-              <Link to="/cartoes"><CreditCard size={18}/> Cartões</Link>
-              <Link to="/aluno/ia"><Bot size={18}/> Agente IA</Link>
-            </>
-          )}
-        </nav>
-      </div>
-      <div>
-        <button className="logout-btn" onClick={handleLogout}>Sair</button>
-      </div>
-    </aside>
-  );
-}
-
 export default function DesempenhoPage() {
+  const isMobile = useMediaQuery("(max-width: 768px)");
   const [user, setUser] = useState(null);
   const [atividades, setAtividades] = useState([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (u?.id) {
-        fetch(`http://localhost:3000/api/activities/by-student/${u.id}`)
-          .then(r => r.json())
-          .then(setAtividades)
-          .finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
-    } catch {
-      setLoading(false);
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    const id = u?.userId ?? u?.id;
+    if (!id) return setLoading(false);
+    apiFetch(`/api/activities/by-student/${id}`)
+      .then((d) => setAtividades(Array.isArray(d) ? d : []))
+      .catch(() => setAtividades([]))
+      .finally(() => setLoading(false));
   }, []);
 
   const legendFormatter = useMemo(() => (value) => value, []);
@@ -211,33 +118,31 @@ export default function DesempenhoPage() {
   }, [atividades]);
 
   if (loading) {
-    return (
-      <div className="dashboard">
+    const inner = (
+      <>
         <style>{CSS}</style>
-        <Sidebar user={user} />
-        <main className="main">
-          <div className="content">
-            <div className="titulo">Carregando...</div>
-          </div>
-        </main>
-      </div>
+        <div className="titulo">Carregando...</div>
+      </>
+    );
+    return isMobile ? (
+      <MobileLayout user={user} title="Desempenho" subtitle={user?.nome ? `Olá, ${user.nome}` : ""}>
+        {inner}
+      </MobileLayout>
+    ) : (
+      <DesktopLayout user={user} role={user?.role} searchPlaceholder="Pesquisar…">
+        {inner}
+      </DesktopLayout>
     );
   }
 
-  return (
-    <div className="dashboard">
+  const title = user?.role === "gestor" || user?.role === "admin"
+    ? `Dashboard - ${user?.nome || "Gestor"}`
+    : `Desempenho - ${user?.nome || "Aluno"}`;
+
+  const content = (
+    <>
       <style>{CSS}</style>
-
-      <Sidebar user={user} />
-
-      <main className="main">
-        <div className="content">
-          <div className="titulo">
-            {user?.role === 'gestor' || user?.role === 'admin' 
-              ? `Dashboard do Gestor - ${user?.nome || "Gestor"}` 
-              : `Desempenho - ${user?.nome || "Aluno"}`
-            }
-          </div>
+      <div className="titulo">{title}</div>
 
           {!estatisticas ? (
             <div className="caixa">
@@ -389,8 +294,20 @@ export default function DesempenhoPage() {
               </div>
             </>
           )}
-        </div>
-      </main>
-    </div>
+    </>
+  );
+
+  if (isMobile) {
+    return (
+      <MobileLayout user={user} title="Desempenho" subtitle={user?.nome ? `Olá, ${user.nome}` : ""}>
+        {content}
+      </MobileLayout>
+    );
+  }
+
+  return (
+    <DesktopLayout user={user} role={user?.role} searchPlaceholder="Pesquisar…">
+      {content}
+    </DesktopLayout>
   );
 }

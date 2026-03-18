@@ -6,7 +6,7 @@ function checkExpiredActivities() {
   
   // Buscar atividades com prazo expirado que ainda têm alunos pendentes
   db.query(
-    `SELECT a.id, a.titulo, a.questoes, a.data_entrega
+    `SELECT a.id, a.titulo, a.questoes, a.data_entrega, a.tipo
      FROM atividades a
      WHERE a.data_entrega < NOW() 
      AND EXISTS (
@@ -41,9 +41,14 @@ function checkExpiredActivities() {
           // Aplicar auto-resposta para todos os alunos pendentes desta atividade
           db.query(
             `UPDATE atividade_alunos 
-             SET status='entregue', entregue_em=NOW(), respostas=?, nota=0
+             SET status=?, entregue_em=NOW(), respostas=?, nota=?
              WHERE atividade_id=? AND status='pendente'`,
-            [JSON.stringify(respostasPadrao), atividade.id],
+            [
+              atividade.tipo === 'multipla' ? 'avaliado' : 'entregue',
+              JSON.stringify(respostasPadrao),
+              atividade.tipo === 'multipla' ? 0 : null,
+              atividade.id
+            ],
             (err, result) => {
               if (err) {
                 console.error(`Erro ao aplicar auto-resposta para atividade ${atividade.id}:`, err);

@@ -1,5 +1,6 @@
 // src/Matematica.jsx
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Search,
   Home,
@@ -85,12 +86,12 @@ export default function Matematica() {
       <aside className="sidebar">
         <h1 className="logo">Escola+</h1>
         <nav className="nav">
-          <a href="/Alunodiscip"><Home className="icon" aria-hidden="true" /> Início</a>
-          <a href="/atividades"><ClipboardList className="icon" aria-hidden="true" /> Atividades</a>
-          <a href="/biblioteca"><BookOpenText className="icon" aria-hidden="true" /> Biblioteca</a>
-          <a href="/desempenho"><BarChart3 className="icon" aria-hidden="true" /> Desempenho</a>
-          <a href="/cartoes"><CreditCard className="icon" aria-hidden="true" /> Cartões</a>
-          <a href="/agente-ia"><Bot className="icon" aria-hidden="true" /> Agente IA</a>
+          <Link to="/Alunodiscip"><Home className="icon" aria-hidden="true" /> Início</Link>
+          <Link to="/aluno/atividades"><ClipboardList className="icon" aria-hidden="true" /> Atividades</Link>
+          <Link to="/aluno/biblioteca"><BookOpenText className="icon" aria-hidden="true" /> Biblioteca</Link>
+          <Link to="/desempenho"><BarChart3 className="icon" aria-hidden="true" /> Desempenho</Link>
+          <Link to="/cartoes"><CreditCard className="icon" aria-hidden="true" /> Cartões</Link>
+          <Link to="/aluno/ia"><Bot className="icon" aria-hidden="true" /> Agente IA</Link>
         </nav>
       </aside>
 

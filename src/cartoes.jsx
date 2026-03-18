@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Search, Plus, X, WifiOff, Wifi, Upload } from "lucide-react";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
+import DesktopLayout from "./components/DesktopLayout";
 
 // ===== Helpers =====
 const STORAGE_KEY = "cards_v2";          // cartões já enviados (disponíveis)
@@ -19,18 +23,36 @@ function makeId() {
 }
 
 export default function CartoesSync() {
+  const navigate = useNavigate();
   const [query, setQuery] = useState("");
-  const [cards, setCards] = useState([]);       // disponíveis
-  const [pending, setPending] = useState([]);   // pendentes de envio
+  const [cards, setCards] = useState([]);       // disponíveis (servidor)
+  const [pending, setPending] = useState([]);   // pendentes offline (professor)
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [subject, setSubject] = useState("");
   const [topic, setTopic] = useState("");
+  const [turmas, setTurmas] = useState([]);
+  const [turmasError, setTurmasError] = useState("");
+  const [turmaId, setTurmaId] = useState("");
+  const [user, setUser] = useState(null);
 
   // Carregar dados salvos
   useEffect(() => {
-    setCards(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+    const u = getStoredUser();
+    setUser(u || null);
     setPending(JSON.parse(localStorage.getItem(PENDING_KEY) || "[]"));
+    apiFetch("/api/flashcards")
+      .then((d) => setCards(d.cards || []))
+      .catch(() => setCards([]));
+    if (u?.role === "professor" || u?.role === "admin") {
+      apiFetch("/api/classes/me")
+        .then((d) => setTurmas(d.turmas || []))
+        .then(() => setTurmasError(""))
+        .catch((e) => {
+          setTurmas([]);
+          setTurmasError(e?.message || "Erro ao carregar turmas");
+        });
+    }
   }, []);
 
   function resetForm() {
@@ -42,24 +64,39 @@ export default function CartoesSync() {
   // Salvar cartão (mesmo sem internet)
   function handleAddCard() {
     if (!text.trim() || !subject.trim()) return;
+    const isTeacher = user?.role === "professor" || user?.role === "admin";
+    if (!isTeacher) return;
+    const turma = Number(turmaId);
+    if (!turma) return;
 
     const newItem = {
-      id: makeId(),
-      professor_id: "prof-123",   // depois vem do login/autenticação
-      subject: subject || "Geral",
-      topic: topic || "Geral",
-      text: text.trim(),
-      turma_id: "1A",             // exemplo: turma 1º A
-      status: navigator.onLine ? "online" : "offline",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      visibilidade: false         // só vira true quando sincronizar
+      clientId: makeId(),
+      turmaId: turma,
+      disciplina: subject || "Geral",
+      topico: topic || null,
+      frente: text.trim(),
+      verso: null,
     };
 
     if (navigator.onLine) {
-      const newList = [newItem, ...cards];
-      setCards(newList);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(newList));
+      apiFetch("/api/flashcards", { method: "POST", body: JSON.stringify(newItem) })
+        .then((r) => {
+          const created = {
+            id: r?.id,
+            turmaId: newItem.turmaId,
+            disciplina: newItem.disciplina,
+            topico: newItem.topico,
+            frente: newItem.frente,
+            verso: newItem.verso,
+            created_at: new Date().toISOString(),
+          };
+          setCards((prev) => [created, ...(prev || [])]);
+        })
+        .catch(() => {
+          const newPend = [newItem, ...pending];
+          setPending(newPend);
+          localStorage.setItem(PENDING_KEY, JSON.stringify(newPend));
+        });
     } else {
       const newPend = [newItem, ...pending];
       setPending(newPend);
@@ -70,43 +107,49 @@ export default function CartoesSync() {
     resetForm();
   }
 
-  // Excluir cartão local
+  // Excluir cartão (server). Students can't delete.
   function onDelete(id) {
-    const newList = cards.filter(c => c.id !== id);
-    setCards(newList);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newList));
+    const isTeacher = user?.role === "professor" || user?.role === "admin";
+    if (!isTeacher) return;
+    apiFetch(`/api/flashcards/${id}`, { method: "DELETE" })
+      .then(() => setCards((prev) => (prev || []).filter((c) => c.id !== id)))
+      .catch(() => {});
   }
 
   // Sincronizar pendentes (simulado)
   async function syncPending() {
     const pend = [...pending];
     if (pend.length === 0) return;
-
-    // Aqui você chamaria sua API (POST /atividades)
-    // await fetch("https://sua-api/atividades", { method: "POST", body: JSON.stringify(pend) });
-
-    const newList = [...pend, ...cards];
-    setCards(newList);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(newList));
-
-    setPending([]);
-    localStorage.removeItem(PENDING_KEY);
-    alert("Pendentes sincronizados com sucesso!");
+    try {
+      await apiFetch("/api/flashcards/sync", { method: "POST", body: JSON.stringify({ cards: pend }) });
+      const d = await apiFetch("/api/flashcards");
+      setCards(d.cards || []);
+      setPending([]);
+      localStorage.removeItem(PENDING_KEY);
+      alert("Pendentes sincronizados com sucesso!");
+    } catch {
+      alert("Falha ao sincronizar.");
+    }
   }
 
   // Filtrar busca
   const filtered = !query.trim()
     ? cards
     : cards.filter(c =>
-        c.text.toLowerCase().includes(query.toLowerCase()) ||
-        c.subject.toLowerCase().includes(query.toLowerCase()) ||
-        c.topic.toLowerCase().includes(query.toLowerCase())
+        (c.frente || "").toLowerCase().includes(query.toLowerCase()) ||
+        (c.disciplina || "").toLowerCase().includes(query.toLowerCase()) ||
+        (c.topico || "").toLowerCase().includes(query.toLowerCase())
       );
 
   return (
-    <div className="dashboard">
+    <DesktopLayout
+      user={user}
+      role={user?.role === "professor" || user?.role === "admin" ? "professor" : "aluno"}
+      searchPlaceholder="Pesquisar cartões…"
+    >
       <style>{CSS}</style>
-      <header className="topbar">
+
+      <div className="topbar" style={{ borderRadius: 12 }}>
         <div className="searchBox">
           <Search size={18} />
           <input
@@ -115,19 +158,25 @@ export default function CartoesSync() {
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <button className="create" onClick={() => setOpen(true)}>
+        <button
+          className="create"
+          onClick={() => {
+            if (user?.role === "professor" || user?.role === "admin") setOpen(true);
+            else alert("Apenas professores podem criar cartões.");
+          }}
+        >
           <Plus size={18} /> Novo Cartão
         </button>
-      </header>
+      </div>
 
-      <div className="statusBar">
+      <div className="statusBar" style={{ borderRadius: 12, marginTop: 12 }}>
         {navigator.onLine ? (
           <span className="online"><Wifi size={16}/> Online</span>
         ) : (
           <span className="offline"><WifiOff size={16}/> Offline</span>
         )}
 
-        {pending.length > 0 && navigator.onLine && (
+        {pending.length > 0 && navigator.onLine && (user?.role === "professor" || user?.role === "admin") && (
           <button className="syncBtn" onClick={syncPending}>
             <Upload size={16}/> Sincronizar ({pending.length})
           </button>
@@ -142,11 +191,11 @@ export default function CartoesSync() {
             {filtered.map(card => (
               <article key={card.id} className="card">
                 <div className="cardBody">
-                  <b>{card.subject}</b> · {card.topic}
-                  <p>{card.text}</p>
+                  <b>{card.disciplina}</b> · {card.topico || "Geral"}
+                  <p>{card.frente}</p>
                 </div>
                 <div className="cardMeta">
-                  <span>{new Date(card.createdAt).toLocaleString()}</span>
+                  <span>{new Date(card.created_at || Date.now()).toLocaleString()}</span>
                   <button className="btnIcon" onClick={() => onDelete(card.id)}>
                     <X size={16}/>
                   </button>
@@ -161,6 +210,25 @@ export default function CartoesSync() {
         <div className="modalBackdrop">
           <div className="modal">
             <h2>Novo Cartão</h2>
+
+            {(user?.role === "professor" || user?.role === "admin") ? (
+              <>
+                {turmasError && <div style={{ color: "#b91c1c", fontSize: 14, fontWeight: 600 }}>{turmasError}</div>}
+                <select value={turmaId} onChange={(e) => setTurmaId(e.target.value)}>
+                  <option value="">Selecione a turma</option>
+                  {turmas.map((t) => (
+                    <option key={t.id} value={t.id}>{t.nome}</option>
+                  ))}
+                </select>
+                {!turmasError && turmas.length === 0 && (
+                  <div style={{ color: "#64748b", fontSize: 14 }}>
+                    Nenhuma turma vinculada a você. Peça para o gestor/admin vincular suas turmas.
+                  </div>
+                )}
+              </>
+            ) : (
+              <div style={{ color: "#64748b", fontSize: 14 }}>Apenas professores podem criar cartões.</div>
+            )}
 
             <select
               value={subject}
@@ -198,7 +266,7 @@ export default function CartoesSync() {
           </div>
         </div>
       )}
-    </div>
+    </DesktopLayout>
   );
 }
 

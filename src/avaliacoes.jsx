@@ -1,13 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
+import StudentShell from "./components/StudentShell";
 import {
-  Search,
-  Home,
-  ClipboardList,
-  BookOpenText,
-  BarChart3,
-  CreditCard,
-  Bot,
   FileText,
   Clock,
   CheckCircle,
@@ -67,24 +63,14 @@ export default function Avaliacoes() {
   const [atividades, setAtividades] = useState([]);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (u?.id) {
-        fetch(`http://localhost:3000/api/activities/by-student/${u.id}`)
-          .then(r => r.json())
-          .then(setAtividades)
-          .catch(() => setAtividades([]));
-      }
-    } catch {
-      setUser(null);
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    const id = u?.userId ?? u?.id;
+    if (!id) return;
+    apiFetch(`/api/activities/by-student/${id}`)
+      .then(setAtividades)
+      .catch(() => setAtividades([]));
   }, []);
-
-  function handleLogout() {
-    localStorage.removeItem("user");
-    navigate("/login");
-  }
 
   function getStatusIcon(status) {
     switch (status) {
@@ -116,43 +102,8 @@ export default function Avaliacoes() {
   }
 
   return (
-    <div className="dashboard">
+    <StudentShell title="Atividades" subtitle="Acompanhe suas tarefas e avaliações" searchPlaceholder="Pesquisar atividades…">
       <style>{CSS}</style>
-
-      <aside className="sidebar">
-        <div>
-          <h1 className="logo">Escola+</h1>
-          <nav className="nav">
-            <Link to="/Alunodiscip"><Home size={18}/> Início</Link>
-            <Link to="/aluno/atividades"><ClipboardList size={18}/> Atividades</Link>
-            <Link to="/aluno/biblioteca"><BookOpenText size={18}/> Biblioteca</Link>
-            <Link to="/desempenho"><BarChart3 size={18}/> Desempenho</Link>
-            <Link to="/cartoes"><CreditCard size={18}/> Cartões</Link>
-            <Link to="/aluno/ia"><Bot size={18}/> Agente IA</Link>
-          </nav>
-        </div>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <div className="search-wrap">
-            <Search className="search-icon" size={18}/>
-            <input
-              className="search"
-              placeholder="Pesquisar atividades…"
-            />
-            <span className="kbd">/</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <span style={{ marginRight: 12, fontWeight: 600 }}>
-              {user?.nome ? `Olá, ${user.nome}` : "Olá, Aluno"}
-            </span>
-            <button className="logout-btn" onClick={handleLogout}>Sair</button>
-          </div>
-        </header>
-
-        <div className="content">
           <section className="hero">
             <h2>Suas Atividades</h2>
             <p>Acompanhe todas as atividades e avaliações atribuídas pelos professores.</p>
@@ -195,15 +146,13 @@ export default function Avaliacoes() {
                     {a.pontos != null && <span>Pontos: {a.pontos}</span>}
                     {a.dataEntrega && <span>Entrega: {new Date(a.dataEntrega).toLocaleString()}</span>}
                     <span>Status: {a.status}</span>
-                    {a.nota && <span>Nota: {a.nota}</span>}
+                    {a.nota != null && <span>Nota: {a.nota}</span>}
                   </div>
                 </div>
               ))}
             </div>
           )}
-        </div>
-      </main>
-    </div>
+    </StudentShell>
   );
 }
 

@@ -54,8 +54,7 @@ export default function SubjectsGridPage() {
   const [subjects, setSubjects] = useState(() => sampleSubjects());
 
   useEffect(() => {
-    const t = setTimeout(() => { setLoading(false); }, 600); // skeleton curto
-    return () => clearTimeout(t);
+    setLoading(false);
   }, []);
 
   // Busca, filtro e ordenação
@@ -79,7 +78,11 @@ export default function SubjectsGridPage() {
 
   const resultsText = `${filtered.length} resultado${filtered.length===1?"":"s"}`;
 
-  function retry() { setError(""); setLoading(true); setTimeout(()=>{ setLoading(false); setSubjects(sampleSubjects()); }, 600); }
+  function retry() {
+    setError("");
+    setLoading(false);
+    setSubjects(sampleSubjects());
+  }
 
   return (
     <div className={rootClass} role="main" aria-label="Minhas disciplinas">

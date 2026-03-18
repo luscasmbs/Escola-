@@ -29,7 +29,8 @@ CREATE TABLE usuarios (
 
 CREATE TABLE turmas (
   id INT AUTO_INCREMENT PRIMARY KEY,
-  nome VARCHAR(50) NOT NULL UNIQUE
+  nome VARCHAR(50) NOT NULL UNIQUE,
+  ano INT NOT NULL
 );
 
 CREATE TABLE user_turmas (
@@ -83,7 +84,7 @@ CREATE TABLE capitulos (
 );
 
 INSERT INTO turmas (nome) VALUES
-("1A"), ("1B"), ("2A");
+("1A", 1), ("1B", 1), ("2A", 2);
 
 INSERT INTO usuarios (nome, email, senha, role, turma_id)
 VALUES 
@@ -114,3 +115,95 @@ FROM usuarios WHERE email = 'prof@escola.com' LIMIT 1;
 
 INSERT INTO atividade_turmas (atividade_id, turma_id)
 SELECT a.id, t.id FROM atividades a, turmas t WHERE a.titulo='Redação: Meu Bairro' AND t.nome='1A';
+
+-- =========================
+-- Biblioteca / Materiais
+-- =========================
+CREATE TABLE IF NOT EXISTS materiais (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  teacher_id INT NOT NULL,
+  titulo VARCHAR(200) NOT NULL,
+  descricao TEXT NULL,
+  disciplina VARCHAR(100) NOT NULL,
+  tipo ENUM('book','summary','flashcards') NOT NULL,
+  conteudo LONGTEXT NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (teacher_id) REFERENCES usuarios(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS material_turmas (
+  material_id INT NOT NULL,
+  turma_id INT NOT NULL,
+  PRIMARY KEY (material_id, turma_id),
+  FOREIGN KEY (material_id) REFERENCES materiais(id) ON DELETE CASCADE,
+  FOREIGN KEY (turma_id) REFERENCES turmas(id) ON DELETE CASCADE
+);
+
+-- Seed: materiais iniciais (professor prof@escola.com)
+INSERT INTO materiais (teacher_id, titulo, descricao, disciplina, tipo, conteudo)
+SELECT id,
+       'Livro: Interpretação de Texto (Volume 1)',
+       'Material completo para 1º ano: técnicas, exemplos e exercícios.',
+       'Português',
+       'book',
+       '## Interpretação de Texto (Vol. 1)\n\n### 1. Objetivo\nAprender a identificar tema, tese, argumentos, inferências e relações de sentido.\n\n### 2. Estratégias\n- Leitura global (título, subtítulo, imagens)\n- Palavras-chave e campos semânticos\n- Marcadores discursivos (porém, portanto, além disso)\n\n### 3. Exercícios\n1) Identifique o tema do texto.\n2) Destaque duas ideias principais.\n3) Explique uma inferência possível.\n\n### 4. Gabarito comentado\n(Deixar para o professor complementar em sala.)\n'
+FROM usuarios WHERE email='prof@escola.com' LIMIT 1;
+
+INSERT INTO material_turmas (material_id, turma_id)
+SELECT m.id, t.id
+FROM materiais m, turmas t
+WHERE m.titulo='Livro: Interpretação de Texto (Volume 1)' AND t.nome IN ('1A','1B');
+
+INSERT INTO materiais (teacher_id, titulo, descricao, disciplina, tipo, conteudo)
+SELECT id,
+       'Resumo: Classes de Palavras',
+       'Resumo rápido + mapa mental para revisão.',
+       'Português',
+       'summary',
+       '## Classes de Palavras\n\n- Substantivo: nomeia seres/ideias.\n- Adjetivo: caracteriza.\n- Verbo: ação/estado.\n- Advérbio: circunstância.\n- Pronome: substitui/acompanha nomes.\n- Artigo, preposição, conjunção, interjeição.\n\n### Dica\nProcure a palavra que o termo modifica.\n'
+FROM usuarios WHERE email='prof@escola.com' LIMIT 1;
+
+INSERT INTO material_turmas (material_id, turma_id)
+SELECT m.id, t.id
+FROM materiais m, turmas t
+WHERE m.titulo='Resumo: Classes de Palavras' AND t.nome IN ('1A','1B','2A');
+
+-- =========================
+-- Estrutura acadêmica (série + disciplinas)
+-- =========================
+CREATE TABLE IF NOT EXISTS disciplinas (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  nome VARCHAR(100) NOT NULL UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS serie_disciplinas (
+  ano INT NOT NULL,
+  disciplina_id INT NOT NULL,
+  PRIMARY KEY (ano, disciplina_id),
+  FOREIGN KEY (disciplina_id) REFERENCES disciplinas(id) ON DELETE CASCADE
+);
+
+-- Seed: disciplinas comuns
+INSERT IGNORE INTO disciplinas (nome) VALUES
+('Português'),
+('Matemática'),
+('História'),
+('Geografia'),
+('Biologia'),
+('Física'),
+('Química'),
+('Filosofia'),
+('Sociologia'),
+('Artes'),
+('Educação Física'),
+('Literatura'),
+('Línguas Estrangeiras');
+
+-- Seed: 1º ano (você pode ajustar depois)
+INSERT IGNORE INTO serie_disciplinas (ano, disciplina_id)
+SELECT 1, d.id FROM disciplinas d
+WHERE d.nome IN (
+  'Português','Matemática','História','Geografia','Biologia','Física','Química',
+  'Filosofia','Sociologia','Artes','Educação Física','Literatura','Línguas Estrangeiras'
+);

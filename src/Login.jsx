@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { roleHome, setAuth } from "./lib/auth";
 
 /* ===== CSS EMBUTIDO (layout, tema roxo, card, acessibilidade e lp-*) ===== */
 const CSS = `
@@ -419,27 +421,22 @@ export default function Login() {
 
   setLoading(true);
   try {
-    const res = await fetch("http://localhost:3000/api/login", {
+    const data = await apiFetch("/api/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      auth: false,
       body: JSON.stringify({ email: identifier, senha: password }),
     });
 
-    const data = await res.json();
-
-    if (!res.ok) {
-      setError(data.error || "Erro ao tentar entrar.");
+    if (!data?.token || !data?.user) {
+      setError("Resposta inválida do servidor.");
       return;
     }
 
-    if (data.user) {
-      localStorage.setItem("user", JSON.stringify(data.user));
-    }
-
-    if (data.redirect) navigate(data.redirect); else setError("Não foi possível redirecionar.");
+    setAuth({ token: data.token, user: data.user });
+    navigate(roleHome(data.user.role));
   } catch (err) {
     console.error(err);
-    setError("Erro de conexão com o servidor.");
+    setError(err?.message || "Erro de conexão com o servidor.");
   } finally {
     setLoading(false);
   }

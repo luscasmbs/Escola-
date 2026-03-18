@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { clearAuth, getStoredUser } from "./lib/auth";
 import {
   Search,
   Home,
@@ -73,6 +75,7 @@ export default function CreateActivity() {
   const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [turmas, setTurmas] = useState([]);
+  const [turmasError, setTurmasError] = useState("");
   const [titulo, setTitulo] = useState("");
   const [descricao, setDescricao] = useState("");
   const [disciplina, setDisciplina] = useState("");
@@ -83,34 +86,24 @@ export default function CreateActivity() {
   const [turmasSelecionadas, setTurmasSelecionadas] = useState([]);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-      if (!u || (u.role !== "professor" && u.role !== "admin")) {
-        navigate("/login");
-      }
-    } catch {
-      navigate("/login");
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    if (!u || (u.role !== "professor" && u.role !== "admin")) navigate("/login");
   }, [navigate]);
 
   useEffect(() => {
-    if (user?.id) {
-      // Carregar turmas do professor
-      fetch(`http://localhost:3000/api/reports/turma/1`)
-        .then(r => r.json())
-        .then(() => {
-          setTurmas([
-            { id: 1, nome: "1A" },
-            { id: 2, nome: "1B" },
-            { id: 3, nome: "2A" },
-          ]);
-        });
-    }
+    if (!user) return;
+    apiFetch("/api/classes/me")
+      .then((d) => setTurmas(d.turmas || []))
+      .then(() => setTurmasError(""))
+      .catch((e) => {
+        setTurmas([]);
+        setTurmasError(e?.message || "Erro ao carregar turmas");
+      });
   }, [user]);
 
   function handleLogout() {
-    localStorage.removeItem("user");
+    clearAuth();
     navigate("/login");
   }
 
@@ -122,8 +115,8 @@ export default function CreateActivity() {
     const novaQuestao = {
       id: Date.now(),
       pergunta: "",
-      tipo: "multipla",
-      alternativas: ["", "", "", ""],
+      tipo: tipoAtividade,
+      alternativas: tipoAtividade === "multipla" ? ["", "", "", ""] : undefined,
       respostaCorreta: 0,
       respostaPadrao: ""
     };
@@ -142,7 +135,8 @@ export default function CreateActivity() {
 
   function criarAtividade(e) {
     e.preventDefault();
-    if (!user?.id) return;
+    const professorId = user?.userId ?? user?.id;
+    if (!professorId) return;
     
     const disciplinaFinal = user.disciplina || disciplina;
     if (!titulo.trim() || !disciplinaFinal || turmasSelecionadas.length === 0) return;
@@ -152,11 +146,9 @@ export default function CreateActivity() {
       return;
     }
     
-    fetch("http://localhost:3000/api/activities", {
+    apiFetch("/api/activities", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        professorId: user.id,
         titulo: titulo.trim(),
         descricao: descricao.trim() || null,
         disciplina: disciplinaFinal,
@@ -167,7 +159,6 @@ export default function CreateActivity() {
         questoes: questoes
       })
     })
-    .then(r => r.json())
     .then(data => {
       if (data?.id) {
         alert("Atividade criada com sucesso!");
@@ -408,6 +399,11 @@ export default function CreateActivity() {
             
             <section className="form-section">
               <h2 className="section-title">Turmas</h2>
+              {turmasError && (
+                <div style={{ marginTop: 8, color: "#b91c1c", fontWeight: 600 }}>
+                  {turmasError}
+                </div>
+              )}
               <div style={{ display:"flex", flexWrap:"wrap", gap:12, marginTop:6 }}>
                 {turmas.map(t => (
                   <label key={t.id} style={{ display:"inline-flex", alignItems:"center", gap:6 }}>
@@ -416,6 +412,11 @@ export default function CreateActivity() {
                   </label>
                 ))}
               </div>
+              {!turmasError && turmas.length === 0 && (
+                <div style={{ marginTop: 10, color: "var(--muted)" }}>
+                  Nenhuma turma vinculada a você. Peça para o gestor/admin vincular suas turmas.
+                </div>
+              )}
             </section>
 
             <div style={{ display:"flex", justifyContent:"flex-end", gap:10, marginTop:16 }}>

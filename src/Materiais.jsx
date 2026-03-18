@@ -1,16 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
-import {
-  Search,
-  Home,
-  ClipboardList,
-  BookOpenText,
-  BarChart3,
-  CreditCard,
-  Bot,
-  FileText,
-  Download,
-} from "lucide-react";
+import { Link } from "react-router-dom";
+import { apiFetch } from "./lib/api";
+import { getStoredUser } from "./lib/auth";
+import { Download } from "lucide-react";
+import StudentShell from "./components/StudentShell";
 
 const CSS = ` 
 :root{ --bg:#f8fafc; --text:#0f172a; --muted:#64748b; --card:#fff; --border:#e2e8f0; --primary:#2563eb; }
@@ -56,65 +49,28 @@ const CSS = `
 `;
 
 export default function Materiais() {
-  const navigate = useNavigate();
   const [user, setUser] = useState(null);
   const [materiais, setMateriais] = useState([]);
 
   useEffect(() => {
-    try {
-      const u = JSON.parse(localStorage.getItem("user"));
-      setUser(u || null);
-    } catch {
-      setUser(null);
-    }
+    const u = getStoredUser();
+    setUser(u || null);
+    const year = u?.turmaAno;
+    apiFetch(`/api/library${year ? `?year=${encodeURIComponent(year)}` : ""}`)
+      .then((d) => setMateriais(d.materiais || []))
+      .catch(() => setMateriais([]));
   }, []);
 
-  function handleLogout() {
-    localStorage.removeItem("user");
-    navigate("/login");
-  }
-
   return (
-    <div className="dashboard">
+    <StudentShell title="Biblioteca" subtitle="Materiais e livros disponíveis" searchPlaceholder="Pesquisar materiais…">
       <style>{CSS}</style>
-
-      <aside className="sidebar">
-        <div>
-          <h1 className="logo">Escola+</h1>
-          <nav className="nav">
-            <Link to="/Alunodiscip"><Home size={18}/> Início</Link>
-            <Link to="/aluno/atividades"><ClipboardList size={18}/> Atividades</Link>
-            <Link to="/aluno/biblioteca"><BookOpenText size={18}/> Biblioteca</Link>
-            <Link to="/desempenho"><BarChart3 size={18}/> Desempenho</Link>
-            <Link to="/cartoes"><CreditCard size={18}/> Cartões</Link>
-            <Link to="/aluno/ia"><Bot size={18}/> Agente IA</Link>
-          </nav>
-        </div>
-      </aside>
-
-      <main className="main">
-        <header className="topbar">
-          <div className="search-wrap">
-            <Search className="search-icon" size={18}/>
-            <input
-              className="search"
-              placeholder="Pesquisar materiais…"
-            />
-            <span className="kbd">/</span>
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center" }}>
-            <span style={{ marginRight: 12, fontWeight: 600 }}>
-              {user?.nome ? `Olá, ${user.nome}` : "Olá, Aluno"}
-            </span>
-            <button className="logout-btn" onClick={handleLogout}>Sair</button>
-          </div>
-        </header>
-
-        <div className="content">
           <section className="hero">
-            <h2>Biblioteca de Materiais</h2>
-            <p>Acesse todos os materiais de estudo disponibilizados pelos professores.</p>
+            <h2>{user?.role === "professor" || user?.role === "admin" ? "Meus Materiais" : "Biblioteca de Materiais"}</h2>
+            <p>
+              {(user?.role === "professor" || user?.role === "admin")
+                ? "Visualize os livros e materiais que você publicou para suas turmas."
+                : "Acesse todos os materiais de estudo disponibilizados pelos professores para a sua turma."}
+            </p>
           </section>
 
           <h3 className="section-title">Materiais Disponíveis</h3>
@@ -141,24 +97,22 @@ export default function Materiais() {
                 <div key={m.id ?? i} className="material-card">
                   <div className="material-header">
                     <div>
-                      <div className="material-title">{m.title}</div>
-                      <div className="material-type">{m.type}</div>
+                      <div className="material-title">{m.titulo || m.title}</div>
+                      <div className="material-type">{m.tipo || m.type}</div>
                     </div>
                     <div className="material-actions">
-                      <button className="btn-primary">
+                      <Link className="btn-primary" to={`/library/${m.id}`}>
                         <Download size={16} />
-                        Baixar
-                      </button>
+                        Abrir
+                      </Link>
                     </div>
                   </div>
-                  {m.description && <div className="material-desc">{m.description}</div>}
+                  {(m.descricao || m.description) && <div className="material-desc">{m.descricao || m.description}</div>}
                 </div>
               ))}
             </div>
           )}
-        </div>
-      </main>
-    </div>
+    </StudentShell>
   );
 }
 

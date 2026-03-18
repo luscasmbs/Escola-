@@ -1,5 +1,6 @@
 // src/Historia.jsx
 import { useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   // topo/ícones gerais
   Search,
@@ -260,12 +261,12 @@ export default function Historia() {
       <aside className="sidebar">
         <h1 className="logo">Escola+</h1>
         <nav className="nav">
-          <a href="/Alunodiscip"><Home className="icon" /> <span>Início</span></a>
-          <a href="/atividades"><ClipboardList className="icon" /> <span>Atividades</span></a>
-          <a href="/biblioteca"><BookOpenText className="icon" /> <span>Biblioteca</span></a>
-          <a href="/desempenho"><BarChart3 className="icon" /> <span>Desempenho</span></a>
-          <a href="/cartoes"><CreditCard className="icon" /> <span>Cartões</span></a>
-          <a href="/agente-ia"><Bot className="icon" /> <span>Agente IA</span></a>
+          <Link to="/Alunodiscip"><Home className="icon" /> <span>Início</span></Link>
+          <Link to="/aluno/atividades"><ClipboardList className="icon" /> <span>Atividades</span></Link>
+          <Link to="/aluno/biblioteca"><BookOpenText className="icon" /> <span>Biblioteca</span></Link>
+          <Link to="/desempenho"><BarChart3 className="icon" /> <span>Desempenho</span></Link>
+          <Link to="/cartoes"><CreditCard className="icon" /> <span>Cartões</span></Link>
+          <Link to="/aluno/ia"><Bot className="icon" /> <span>Agente IA</span></Link>
         </nav>
       </aside>
 
